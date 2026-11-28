@@ -5,7 +5,7 @@
 // one per second, cached by URL in data/cache/hunt-jd/sites.json for 7 days.
 // hunt-enrich reads that cache like manual.json. JD text is untrusted data.
 //
-// Usage: node scripts/hunt-jd-fetch.mjs [--limit N] [--all]
+// Usage: node scripts/hunt-jd-fetch.mjs [--limit N] [--all] [--urls-file F]
 //   default: only inbox postings at location tier 1/2/5 (or NYC/Chicago at quants/banks)
 //   whose level is Senior / Senior-Staff / Mid; --all fetches every matching host.
 import fs from "node:fs";
@@ -134,14 +134,17 @@ export const SITES = [
   },
 ];
 
-export async function jdFetch({ root = getCareerOpsRoot(), limit = 2000, all = false, log = () => {} } = {}) {
+export async function jdFetch({ root = getCareerOpsRoot(), limit = 2000, all = false, urls = null, log = () => {} } = {}) {
   const file = path.join(root, "data", "cache", "hunt-jd", "sites.json");
   fs.mkdirSync(path.dirname(file), { recursive: true });
   let cache = {};
   try { cache = JSON.parse(fs.readFileSync(file, "utf8")).postings ?? {}; } catch {}
   const rows = parsePipeline(fs.readFileSync(path.join(root, "data", "pipeline.md"), "utf8"));
-  const want = rows.filter((r) => SITES.some((s) => s.match.test(r.url))).filter((r) => {
-    if (all) return true;
+  // --urls-file: exactly these postings (e.g. ones an evaluation could not load), whatever their level.
+  const only = urls ? new Set(urls) : null;
+  const pool = only ? [...rows.filter((r) => only.has(r.url)), ...[...only].filter((u) => !rows.some((r) => r.url === u)).map((url) => ({ url }))] : rows;
+  const want = pool.filter((r) => SITES.some((s) => s.match.test(r.url))).filter((r) => {
+    if (all || only) return true;
     const tier = locationTier(r.location);
     const lv = levelFit(r.role, r.company).key;
     return [1, 2, 5, 3].includes(tier) && ["senior", "dual", "mid"].includes(lv);
@@ -174,6 +177,8 @@ export async function jdFetch({ root = getCareerOpsRoot(), limit = 2000, all = f
 if (isMainModule(import.meta.url)) {
   if (process.argv.includes("--help") || process.argv.includes("-h")) exitOnHelp(import.meta.url);
   const i = process.argv.indexOf("--limit");
-  const r = await jdFetch({ limit: i > 0 ? Number(process.argv[i + 1]) : 2000, all: process.argv.includes("--all"), log: console.log });
+  const f = process.argv.indexOf("--urls-file");
+  const urls = f > 0 ? fs.readFileSync(process.argv[f + 1], "utf8").split(/\s+/).filter(Boolean) : null;
+  const r = await jdFetch({ limit: i > 0 ? Number(process.argv[i + 1]) : 2000, all: process.argv.includes("--all"), urls, log: console.log });
   console.log(`hunt-jd-fetch: ${r.candidates} candidates, ${r.cached} cached, ${r.fetched} fetched, ${r.empty} empty, ${r.errors} errors, ${r.deferred ?? 0} deferred (rate-limited)`);
 }
