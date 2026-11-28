@@ -138,7 +138,7 @@ await withModelServer(model, port, async (base) => {
         continue;
       }
       if (ok && Date.now() >= pausedUntil) { waitedMs = 0; pauseNote = null; }
-      logUsage(root, { date: new Date().toISOString(), model: usageLabel, status: ok ? "ok" : `error: ${(r.last?.msg ?? `HTTP ${r.httpStatus}`).slice(0, 100)}`, secs: r.secs, tokens: r.last?.tokens ?? "", cost: r.last?.costUsd ?? "", report: r.last?.reportN ?? "", ...p });
+      logUsage(root, { date: new Date().toISOString(), model: usageLabel, status: ok ? "ok" : `error: ${(r.last?.msg ?? `HTTP ${r.httpStatus}`).slice(0, 220)}`, secs: r.secs, tokens: r.last?.tokens ?? "", cost: r.last?.costUsd ?? "", report: r.last?.reportN ?? "", ...p });
       Object.assign(prev[url], { reeval_at: new Date().toISOString(), reeval_report: r.last?.reportN ?? null, reeval_ok: ok });
       savePrev();
       live(root, { id: `reeval:${url}`, state: ok ? "done" : "failed", costUsd: r.last?.costUsd ?? null, report: r.last?.reportN ?? null }, true);

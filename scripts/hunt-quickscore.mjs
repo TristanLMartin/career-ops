@@ -18,6 +18,7 @@ import { spawn } from "node:child_process";
 import { getCareerOpsRoot } from "../path-resolver.mjs";
 import { isMainModule } from "../lib/is-main-module.mjs";
 import { readPerson } from "../lib/profile-paths.mjs";
+import { USAGE_HEADER } from "../lib/hunt-gate-history.mjs";
 import { exitOnHelp, requireSpendConsent } from "../lib/cli-guard.mjs";
 
 export const MODEL = "claude-haiku-5-5";
@@ -76,6 +77,7 @@ export function runClaude(prompt, model = MODEL) {
 export function logUsage(root, row) {
   const file = path.join(root, "data", "hunt-usage.tsv");
   const clean = (v) => String(v ?? "").replace(/[\t\n]/g, " ");
+  if (!fs.existsSync(file)) fs.writeFileSync(file, USAGE_HEADER); // readers locate columns by the header
   fs.appendFileSync(file, [new Date().toISOString(), row.model, row.status, row.secs, row.tokens, row.cost, "", "", row.role, ""].map(clean).join("\t") + "\n");
 }
 

@@ -126,7 +126,7 @@ const SKIP_LABELS = {
   hidden: "hidden by the profile's rules (not full-time, or base band below the configured base floor)",
   closed: "posting closed",
   quick_1: "quick score 1: never worth an evaluation",
-  gated: "an earlier eval stopped at a gate (dealbreaker or agency: never again; unreadable page: retried after 7 days)",
+  gated: "an earlier eval stopped at a gate (dealbreaker, agency or posting closed: never again; unreadable page: retried after 7 days)",
   below_floor: "base band below the configured base floor",
   level: "outside the configured target levels (config/ranking.yml target.levels)",
   location: "outside the configured target locations (config/ranking.yml target.location_tiers / relocate)",
@@ -228,7 +228,7 @@ export function runStatus(root, id) {
   // A failed job is almost always a gate stop (the evaluation read the posting and refused to
   // score it), not an error: "permanent" = dealbreaker or agency, "unreadable" = page didn't load.
   const failKind = (url) => gates.get(url)?.kind ?? "error";
-  const STOP = { permanent: "gate: dealbreaker/agency", unreadable: "gate: page unreadable", error: "error" };
+  const STOP = { permanent: "gate: dealbreaker/agency", gone: "gate: posting closed", unreadable: "gate: page unreadable", error: "error" };
   const results = m.jobs.map((j) => {
     const a = r1.get(j.url), b = r2.get(j.url);
     const final = b?.score ?? a?.score ?? null;
@@ -245,12 +245,12 @@ export function runStatus(root, id) {
     jobs_total: m.jobs.length, pass1_done: b1 ? (b1.done ?? 0) + (b1.failed ?? 0) : 0, pass1_failed: b1?.failed ?? 0,
     pass2_total: m.pass2Urls?.length ?? null, pass2_done: b2 ? (b2.done ?? 0) + (b2.failed ?? 0) : 0,
     pass1_failed_breakdown: (() => {
-      const c = { gate_dealbreaker_or_agency: 0, gate_page_unreadable: 0, error: 0 };
-      const key = { permanent: "gate_dealbreaker_or_agency", unreadable: "gate_page_unreadable", error: "error" };
+      const c = { gate_dealbreaker_or_agency: 0, gate_posting_closed: 0, gate_page_unreadable: 0, error: 0 };
+      const key = { permanent: "gate_dealbreaker_or_agency", gone: "gate_posting_closed", unreadable: "gate_page_unreadable", error: "error" };
       for (const r of results) if (r.failed) c[key[failKind(m.jobs.find((j) => j.id === r.job_id)?.url)]]++;
       return c;
     })(),
-    failed_means: "Gate stops are the evaluator refusing to score a posting it read (a dealbreaker, an agency, or a page that wouldn't load), not crashes. Don't re-run them: dealbreakers and agencies are never picked again, and unreadable pages are retried automatically after 7 days. Only 'error' entries are real failures.",
+    failed_means: "Gate stops are the evaluator refusing to score a posting it read (a dealbreaker, an agency, or a page that wouldn't load), not crashes. Don't re-run them: dealbreakers, agencies and closed postings are never picked again, and unreadable pages are retried automatically after 7 days. Only 'error' entries are real failures.",
     spent_usd: spent, cap_usd: m.capUsd, estimate_usd: m.estimate?.total ?? null, note: m.note ?? null,
     at_or_above_4: results.filter((r) => (r.score ?? 0) >= 4).length, results,
   };

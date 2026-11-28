@@ -7,7 +7,7 @@ import { pipelineTab } from "@/lib/pipeline-navigation.mjs";
 import { scorePosting } from "@/lib/core/inbox-rank.mjs";
 import { applyInboxFit, loadFitTargets } from "@/lib/inbox-fit-profile.mjs";
 import { readRankSettings, readHuntEnrichment } from "@/lib/hunt-data"; // hunt: rank badges
-import { moreAtMap, payCell, payValue, rankCaption, rankMap } from "@/lib/hunt-rank-order.mjs"; // hunt: Best overall
+import { moreAtMap, payCell, payValue, rankCaption, rankMap, standsAlone } from "@/lib/hunt-rank-order.mjs"; // hunt: Best overall
 import { enrichLookup } from "@/lib/hunt-job-pay.mjs"; // hunt: Pay column
 import { AddJobBox } from "@/components/hunt/add-job-box"; // hunt
 import { JobsViewToggle } from "@/components/hunt/jobs-view-toggle"; // hunt: List | Map
@@ -27,8 +27,9 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
   const applications = await withCloseDates(summary.applications);
   const { inbox } = summary;
   const pending = pendingInbox(inbox);
-  // hunt: fit-scored Shortlist postings leave the pending inbox once evaluated, but the
-  // Shortlist ranks scored roles first, so they rejoin the triage list (marked done).
+  // hunt: evaluated postings leave the pending inbox (the eval adds a tracker row), but Jobs is
+  // the ranked list of every open job, so each evaluated one rejoins it (marked done). Rejoining
+  // only Shortlist groups let a batch run empty Jobs into the Tracker and left gaps in the # column.
   // hunt: Best overall (#N) for both tabs: inbox cards and tracker rows.
   const enrich = readHuntEnrichment().jobs;
   const rankSet = readRankSettings();
@@ -52,11 +53,15 @@ export default async function PipelinePage({ searchParams }: { searchParams: Pro
     }
   }
   const pendingUrls = new Set(pending.map((j) => j.url));
+  // hunt: only jobs still at "Evaluated" rejoin Jobs; Applied and later sit in the In progress
+  // lane, Discarded/Skip are gone on purpose.
+  const statusByRow = new Map(summary.applications.map((a) => [String(a.n), String(a.status ?? "").trim().toLowerCase()]));
+  const stillOpen = (n: unknown) => n == null || (statusByRow.get(String(n)) ?? "evaluated") === "evaluated";
   const seenScored = new Set<string>();
   const scoredShortlist = onInbox
     ? inbox.filter((j) => {
         const t = enrich[j.url];
-        if (!j.done || pendingUrls.has(j.url) || seenScored.has(j.url) || t?.fit == null || !t.groupShortlist) return false;
+        if (!j.done || pendingUrls.has(j.url) || seenScored.has(j.url) || t?.fit == null || (t.groupLeader === false && !standsAlone(t)) || !stillOpen(t.report?.tracker)) return false;
         seenScored.add(j.url);
         return true;
       })

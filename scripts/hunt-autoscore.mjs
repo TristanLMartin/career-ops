@@ -122,7 +122,7 @@ export async function evaluate(base, url, { scope = "lite" } = {}) {
   const text = await res.text();
   let last = null;
   for (const line of text.split("\n")) {
-    try { const o = JSON.parse(line); if (o.type === "done" || o.type === "error") last = o; else if (o.type === "gated") last = { type: "error", msg: `gated: ${o.reason}: ${String(o.message ?? "").slice(0, 80)}`, tokens: o.tokens, costUsd: o.costUsd }; } catch {}
+    try { const o = JSON.parse(line); if (o.type === "done" || o.type === "error") last = o; else if (o.type === "gated") last = { type: "error", msg: `gated: ${o.reason}: ${String(o.message ?? "").slice(0, 200)}`, tokens: o.tokens, costUsd: o.costUsd }; } catch {}
   }
   return { secs: Math.round((Date.now() - started) / 1000), last, httpStatus: res.status };
 }
