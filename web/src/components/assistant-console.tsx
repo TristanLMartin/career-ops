@@ -634,6 +634,25 @@ export function AssistantConsole() {
         postAssistantWrite("/api/portals", { roles, location }).then((failure) =>
           failure ? `Your scan targets were NOT saved: ${failure}.` : null,
         ),
+      // hunt: addToTracker → the Tracker page's Add a job endpoint (duplicate check + upstream merge).
+      addTrackerEntry: async (entry) => {
+        try {
+          const r = await fetch("/api/profile/tracker-add", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(entry) });
+          const j = (await r.json().catch(() => null)) as { status?: string; message?: string; similar?: boolean; entry?: { n: string }; match?: { n: string; company: string; role: string; status: string } } | null;
+          if (j?.status === "added" && j.entry) {
+            router.refresh();
+            pipelineRef.current.refetch();
+            appendParts([{ type: "note", text: `Added ${entry.company} · ${entry.role} to your tracker as ID ${j.entry.n}.` }]);
+            return null;
+          }
+          if (j?.status === "duplicate" && j.match) {
+            return `Not added: ${j.similar ? "it looks like" : "it is already"} ID ${j.match.n} (${j.match.company} · ${j.match.role}, ${j.match.status}).${j.similar ? " If it is a different job, ask me to add it anyway." : " Change that row's status instead."}`;
+          }
+          return `Not added: ${j?.message ?? `HTTP ${r.status}`}`;
+        } catch {
+          return "The add could not be confirmed. Check the Tracker before trying again.";
+        }
+      },
       writePersonalization: (patch) => {
         fetch("/api/personalization", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(patch) })
           .then(async (r) => {

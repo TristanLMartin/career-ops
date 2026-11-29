@@ -9,7 +9,9 @@ import { TrackerView, type TrackerRow } from "@/components/hunt/tracker-view";
 
 export const dynamic = "force-dynamic";
 
-export default function TrackerPage() {
+export default async function TrackerPage({ searchParams }: { searchParams: Promise<{ q?: string | string[] }> }) {
+  const sp = await searchParams;
+  const q = (Array.isArray(sp.q) ? sp.q[0] : sp.q ?? "").slice(0, 300); // hunt: /tracker?q= opens it searched (assistant navigate)
   const apps = readApplications();
   let logText = "";
   try { logText = readApplicationStatusLog() ?? ""; } catch { /* unreadable ledger: dates fall back to the tracker */ }
@@ -18,7 +20,7 @@ export default function TrackerPage() {
     <PageFrame width="wide">
       <h1 className="font-display text-2xl tracking-tight text-landing">Tracker</h1>
       <p className="mt-1 text-sm text-muted">Every job you have applied to or are talking to. Change a status or the next step right in the table.</p>
-      <TrackerView rows={rows} />
+      <TrackerView rows={rows} initialQuery={q} />
     </PageFrame>
   );
 }

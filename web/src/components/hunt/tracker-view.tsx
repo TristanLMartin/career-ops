@@ -53,13 +53,14 @@ async function save(body: Record<string, string>) {
   if (!r.ok || j?.ok !== true) throw new Error(typeof j?.error === "string" ? j.error : "Could not save. Try again.");
 }
 
-export function TrackerView({ rows }: { rows: TrackerRow[] }) {
+export function TrackerView({ rows, initialQuery = "" }: { rows: TrackerRow[]; initialQuery?: string }) {
   const router = useRouter();
   const [filter, setFilter] = useState<string>("All");
   const [sort, setSort] = useState<{ key: SortKey; dir: "asc" | "desc" }>({ key: "status", dir: "asc" });
   const [open, setOpen] = useState<string | null>(null);
   const [error, setError] = useState("");
-  const [q, setQ] = useState("");
+  const [q, setQ] = useState(initialQuery);
+  useEffect(() => setQ(initialQuery), [initialQuery]); // a new /tracker?q= link while already here
   const [adding, setAdding] = useState(false);
   // Search also looks past the rows in flight: Evaluated / Discarded jobs come from the server.
   const [found, setFound] = useState<{ q: string; rows: TrackerRow[]; total: number } | null>(null);

@@ -58,7 +58,15 @@ export type ActionCtx = {
   writeProfile?: (patch: Record<string, unknown>) => Promise<string | null>; // merge-safe config/profile.yml write
   writePortals?: (roles: string[], location?: string[]) => Promise<string | null>; // merge-safe portals.yml title_filter write
   writePersonalization?: (patch: Record<string, unknown>) => void; // section-safe modes/_profile.md write
+  // hunt: add a job to the tracker by hand (/api/profile/tracker-add). Resolves to null once
+  // the row is added, else to a sentence saying why not (already tracked, bad date…).
+  addTrackerEntry?: (entry: TrackerEntryInput) => Promise<string | null>;
 };
+
+/** hunt: a hand-added tracker row (addToTracker). Same fields as the Tracker page's Add a job form. */
+export type TrackerEntryInput = { company: string; role: string; status: string; date?: string; url?: string; location?: string; notes?: string; force?: boolean };
+// Statuses a hand-added row may start in (scripts/hunt-tracker-add.mjs ADD_STATUSES).
+const ADD_STATUS = ["Speculative", "Applied", "Responded", "Assessment", "Interview", "Offer", "Hired", "Rejected"];
 
 export type ProfilePatch = {
   name?: string;
@@ -113,7 +121,7 @@ function isAllowedPath(p: string): boolean {
   // The apply checklist is the one two-segment route. A wider pattern would
   // also allow /explore/:x/apply and similar paths this app does not have.
   if (/^\/pipeline\/[^/]+\/apply$/.test(path)) return true;
-  return /^\/(explore|pipeline|portals|analytics|cv|config|apply|jobs)(\/[^/]+)?$/.test(path);
+  return /^\/(explore|pipeline|portals|analytics|cv|config|apply|jobs)(\/[^/]+)?$/.test(path) || path === "/tracker"; // hunt: Tracker page
 }
 
 function genBatchId(): string {
@@ -289,6 +297,33 @@ const ACTIONS: Record<string, ActionDef> = {
           await ctx.writeStatus(n, canon);
           return { note: `Marked #${n} as ${canon}.` };
         },
+      };
+    },
+  },
+
+  // hunt: put a job in the tracker by hand (applied outside the dashboard). No fetch, no score.
+  // The script refuses a copy of a tracked row; the card then says which ID it already is.
+  addToTracker: {
+    sideEffect: "write",
+    run: (raw, ctx) => {
+      if (!ctx.addTrackerEntry) return { status: "ignored", note: "adding to the tracker is unavailable here" };
+      const text = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "");
+      const company = text(raw.company, 200);
+      const role = text(raw.role ?? raw.title, 300);
+      const status = ADD_STATUS.find((s) => s.toLowerCase() === text(raw.status, 40).toLowerCase()) ?? (text(raw.status, 40) ? null : "Applied");
+      if (!company || !role) return { status: "ignored", note: "need a company and a role to add to the tracker" };
+      if (!status) return { status: "ignored", note: `a hand-added job starts as one of: ${ADD_STATUS.join(", ")}` };
+      const date = text(raw.date, 10);
+      if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) return { status: "ignored", note: "the date must be YYYY-MM-DD" };
+      const url = text(raw.url, 2000);
+      if (url && !/^https?:\/\//i.test(url)) return { status: "ignored", note: "the link must start with http:// or https://" };
+      const entry: TrackerEntryInput = { company, role, status, ...(date ? { date } : {}), ...(url ? { url } : {}),
+        ...(text(raw.location, 200) ? { location: text(raw.location, 200) } : {}), ...(text(raw.note ?? raw.notes, 300) ? { notes: text(raw.note ?? raw.notes, 300) } : {}),
+        ...(raw.force === true ? { force: true } : {}) };
+      return {
+        status: "confirm",
+        summary: `Add ${company} · ${role} to your tracker as ${status}${status !== "Speculative" ? `, applied ${date || "today"}` : ""}?${entry.force ? " (even though a similar role is already tracked)" : ""}`,
+        run: () => ({ failure: ctx.addTrackerEntry!(entry) }),
       };
     },
   },
