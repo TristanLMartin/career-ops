@@ -52,10 +52,10 @@ export class ProfileData {
     return M.tracker.parseStatusLog(text);
   }
 
-  /** Tracker page rows (trackerRows: every row past Evaluated). */
-  async trackerRows() {
+  /** Tracker page rows (trackerRows: every row past Evaluated); all: every tracker row (Tracker search). */
+  async trackerRows({ all = false } = {}) {
     const M = await this.M();
-    return M.tracker.trackerRows(await this.applications(), await this.statusLog(), this.enrich().jobs);
+    return M.tracker.trackerRows(await this.applications(), await this.statusLog(), this.enrich().jobs, Date.now(), { all });
   }
 
   /** Study: days.md + study-state.json, as Home and /study read them. */

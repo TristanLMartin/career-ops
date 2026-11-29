@@ -120,6 +120,17 @@ export async function startFakeDashboard(root) {
         throw e;
       }
     }
+    if (req.url === "/api/profile/tracker-add") {
+      // The real script, like the route: duplicate check, then upstream's tracker merge.
+      const child = execFile(process.execPath, [path.join(CODE_ROOT, "scripts", "hunt-tracker-add.mjs"), ...(body.force === true ? ["--force"] : [])],
+        { cwd: CODE_ROOT, env: { ...process.env, CAREER_OPS_ROOT: root, CAREER_OPS_TRACKER: "", CAREER_OPS_DATA_DIR: "", CAREER_OPS_TRACKER_DB: path.join(root, "tracker.db") } },
+        (_err, stdout) => {
+          let j; try { j = JSON.parse(stdout.trim().split("\n").pop()); } catch { j = { status: "error", message: "no answer" }; }
+          send(res, j.status === "invalid" ? 400 : j.status === "error" ? 500 : 200, j);
+        });
+      child.stdin.end(JSON.stringify(body));
+      return;
+    }
     if (req.url === "/api/profile/add-job") {
       if (body.url.includes("acme/1")) return send(res, 200, { status: "duplicate", reason: "same posting URL", match: { num: 1, company: "Acme Robotics", role: "Senior Backend Engineer", status: "Interview", url: "https://jobs.example.com/acme/1" } });
       if (body.url.includes("linkedin")) return send(res, 200, { status: "need-details", message: "Add the company and title." });

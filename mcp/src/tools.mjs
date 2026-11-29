@@ -188,12 +188,13 @@ export const TOOLS = {
   },
 
   list_tracker: {
-    description: "Tracker entries past Evaluated (what the Tracker page shows): status, applied date, last update, next step and its date, interview dates, notes. Optional status filter.",
-    input: { profile: profileArg, status: z.string().max(40).optional(), limit: z.number().int().min(1).max(200).default(100) },
+    description: "Tracker entries past Evaluated (what the Tracker page shows): status, applied date, last update, next step and its date, interview dates, notes. Optional status filter. query searches EVERY tracker row, Evaluated and Discarded included, like the Tracker page's search box: \"ID 12\" or \"12\" (that row), a posting link (that posting), or words that must all appear in company, role, location or status.",
+    input: { profile: profileArg, status: z.string().max(40).optional(), query: z.string().min(1).max(300).optional(), limit: z.number().int().min(1).max(200).default(100) },
     async run(data, a) {
       const M = await data.M();
       const urlToId = (u) => (u && data.enrich().jobs[u] ? jobId(u) : null);
-      let rows = M.tracker.sortRows(await data.trackerRows(), "status");
+      let rows = M.tracker.sortRows(await data.trackerRows({ all: Boolean(a.query) }), "status");
+      if (a.query) rows = rows.filter((r) => M.tracker.matchesQuery(r, a.query));
       if (a.status) rows = rows.filter((r) => r.status.toLowerCase() === a.status.toLowerCase());
       return { total: rows.length, entries: rows.slice(0, a.limit).map((r) => trackerOut(M, r, urlToId)) };
     },
@@ -215,7 +216,7 @@ export const TOOLS = {
       const M = idx.M;
       const hit = findJob(idx, a.id);
       const app = hit?.app;
-      if (!app) throw new ToolError(`"${a.id}" is not a tracker row. Use list_tracker or get_job to find its tracker number.`);
+      if (!app) throw new ToolError(`"${a.id}" is not a tracker row. Use list_tracker with query (company, role, link or ID) to find its tracker number, or add_tracker_entry to add it.`);
       const n = String(app.n);
       let status = null;
       if (a.status != null) {
@@ -342,6 +343,36 @@ export const TOOLS = {
         case "need-details": return { result: "need_details", message: j.message };
         case "filtered": return { result: "filtered", reason: j.reason };
         default: throw new ToolError(`Add-a-job failed: ${j.message ?? `HTTP ${res.status}`}`);
+      }
+    },
+  },
+
+  add_tracker_entry: {
+    description: "Put a job straight into the tracker by hand, for one applied to (or in talks about) outside the dashboard: a referral, a recruiter, a site the scans never see. No posting fetch and no evaluation (score N/A). Checks the tracker for the same posting link or the same company + role first and returns the existing ID instead of adding a copy; a similar-looking role comes back as result \"similar\" and needs force=true to add. For a posting link you want scored, use add_job_by_url instead. date is the applied date (default today). To change a row afterwards use update_tracker.",
+    input: {
+      profile: profileArg,
+      company: z.string().min(1).max(200),
+      role: z.string().min(1).max(300),
+      status: z.string().max(40).default("Applied").describe("Speculative, Applied, Responded, Assessment, Interview, Offer, Hired or Rejected"),
+      date: z.string().max(10).optional().describe("YYYY-MM-DD, not in the future"),
+      url: z.string().url().max(2000).optional(),
+      location: z.string().max(200).optional(),
+      note: z.string().max(300).optional(),
+      force: z.boolean().default(false).describe("Add even if a similar (not identical) role is already tracked"),
+    },
+    async run(data, a) {
+      if (a.date != null && !validDay(a.date)) throw new ToolError("date must be a real date as YYYY-MM-DD.");
+      const res = await dashboardPost(data.p, "/api/profile/tracker-add", compact({ company: a.company, role: a.role, status: a.status, date: a.date, url: a.url, location: a.location, notes: a.note, force: a.force || undefined }), { timeoutMs: 70_000 });
+      const j = res.json ?? {};
+      switch (j.status) {
+        case "added": {
+          const row = (await new ProfileData(data.p).trackerRows({ all: true })).find((r) => r.n === String(j.entry?.n));
+          const M = await data.M();
+          return { result: "added", entry: row ? trackerOut(M, row, () => null) : compact({ n: j.entry?.n, company: j.entry?.company, role: j.entry?.role, status: j.entry?.status }) };
+        }
+        case "duplicate":
+          return compact({ result: j.similar ? "similar" : "already_tracked", reason: j.reason, existing: j.match ? compact({ id: trackerLabel(j.match.n), company: j.match.company, role: j.match.role, status: j.match.status }) : null, hint: j.similar ? "If it is a different job, call again with force=true. Otherwise update_tracker the existing row." : "Use update_tracker on the existing row." });
+        default: throw new ToolError(`Couldn't add it: ${j.message ?? `HTTP ${res.status}`}`);
       }
     },
   },

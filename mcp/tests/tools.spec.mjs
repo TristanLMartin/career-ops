@@ -259,3 +259,34 @@ test("writes fail cleanly when the dashboard is down", async () => {
   assert.equal(r.isError, true);
   assert.match(r.text, /not answering; nothing was changed/);
 });
+
+test("list_tracker query: searches every tracker row, Evaluated included", async () => {
+  let r = await callTool(config, "list_tracker", { query: "initech" });
+  assert.deepEqual(r.value.entries.map((e) => [e.n, e.status]), [["3", "Evaluated"]]);
+  r = await callTool(config, "list_tracker", { query: "ID 4" });
+  assert.deepEqual(r.value.entries.map((e) => e.company), ["Umbrella Labs"]);
+  r = await callTool(config, "list_tracker", { query: "https://jobs.example.com/acme/1" });
+  assert.deepEqual(r.value.entries.map((e) => e.company), ["Acme Robotics"]);
+  r = await callTool(config, "list_tracker", {});
+  assert.ok(!r.value.entries.some((e) => e.company === "Initech"), "no query: in-flight rows only");
+});
+
+test("add_tracker_entry: adds by hand, refuses a copy, rejects bad status and dates", async () => {
+  let r = await callTool(config, "add_tracker_entry", { company: "Vandelay Industries", role: "Senior Payments Engineer", date: "2026-11-20", note: "referral" });
+  assert.equal(r.isError, false, JSON.stringify(r.value));
+  assert.equal(r.value.result, "added");
+  assert.equal(r.value.entry.status, "Applied");
+  const n = r.value.entry.n;
+  assert.match(row(n), /Vandelay Industries \| Senior Payments Engineer \| N\/A \| Applied/);
+  assert.match(row(n), /added by hand; applied 2026-11-20; referral/);
+  r = await callTool(config, "add_tracker_entry", { company: "Acme Robotics", role: "Backend", url: "https://jobs.example.com/acme/1" });
+  assert.equal(r.value.result, "already_tracked");
+  assert.equal(r.value.existing.id, "ID 1");
+  r = await callTool(config, "add_tracker_entry", { company: "Globex", role: "Staff Engineer, Platform" });
+  assert.equal(r.value.result, "already_tracked", "same title in another word order");
+  assert.equal(r.value.existing.id, "ID 2");
+  r = await callTool(config, "add_tracker_entry", { company: "Globex", role: "Engineer", status: "Evaluated" });
+  assert.equal(r.isError, true);
+  r = await callTool(config, "add_tracker_entry", { company: "Globex", role: "Engineer", date: "2026-02-30" });
+  assert.equal(r.isError, true);
+});

@@ -4,9 +4,11 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowDown, ArrowUp, ChevronRight, Download, ExternalLink, Loader2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronRight, Download, ExternalLink, Loader2, Plus, Search, X } from "lucide-react";
 import { cn } from "@/lib/cn";
-import { TRACKER_STATUSES, payLabel, sortRows, trackerCsvText } from "@/lib/hunt-tracker.mjs";
+import { TRACKER_STATUSES, matchesQuery, payLabel, sortRows, trackerCsvText } from "@/lib/hunt-tracker.mjs";
+import { LIST_SEARCH_DEBOUNCE_MS } from "@/lib/list-search-sync.mjs";
+import { TrackerAddForm } from "@/components/hunt/tracker-add-form"; // hunt: add a job by hand
 
 export type TrackerRow = {
   n: string; company: string; role: string; status: string; applied: string; appliedApprox: boolean; updated: string;
@@ -57,16 +59,38 @@ export function TrackerView({ rows }: { rows: TrackerRow[] }) {
   const [sort, setSort] = useState<{ key: SortKey; dir: "asc" | "desc" }>({ key: "status", dir: "asc" });
   const [open, setOpen] = useState<string | null>(null);
   const [error, setError] = useState("");
+  const [q, setQ] = useState("");
+  const [adding, setAdding] = useState(false);
+  // Search also looks past the rows in flight: Evaluated / Discarded jobs come from the server.
+  const [found, setFound] = useState<{ q: string; rows: TrackerRow[]; total: number } | null>(null);
+  const [searchTick, setSearchTick] = useState(0);
 
   const statuses = useMemo(() => TRACKER_STATUSES.filter((s: string) => rows.some((r) => r.status === s)), [rows]);
-  const shown = useMemo(() => sortRows(rows.filter((r) => filter === "All" || r.status === filter), sort.key, sort.dir) as TrackerRow[], [rows, filter, sort]);
+  const shown = useMemo(() => sortRows(rows.filter((r) => (filter === "All" || r.status === filter) && matchesQuery(r, q)), sort.key, sort.dir) as TrackerRow[], [rows, filter, sort, q]);
+  const inFlight = useMemo(() => new Set(rows.map((r) => r.n)), [rows]);
+  const others = q.trim() && found?.q === q.trim() ? found.rows.filter((r) => !inFlight.has(r.n)) : [];
+
+  useEffect(() => {
+    const query = q.trim();
+    if (!query) { setFound(null); return; }
+    const ctl = new AbortController();
+    const t = setTimeout(async () => {
+      try {
+        const r = await fetch(`/api/profile/tracker-search?q=${encodeURIComponent(query)}`, { signal: ctl.signal });
+        if (r.ok) setFound(await r.json());
+      } catch { /* aborted or offline: the in-flight rows still filter locally */ }
+    }, LIST_SEARCH_DEBOUNCE_MS);
+    return () => { clearTimeout(t); ctl.abort(); };
+  }, [q, searchTick]);
+
+  function show(query: string) { setQ(query); setFilter("All"); setAdding(false); }
 
   const onSort = (key: SortKey) => setSort((s) => (s.key === key ? { key, dir: s.dir === "asc" ? "desc" : "asc" } : { key, dir: key === "updated" || key === "applied" || key === "pay" ? "desc" : "asc" }));
 
   async function setStatus(r: TrackerRow, status: string) {
     if (status === r.status) return;
     setError("");
-    try { await save({ n: r.n, status }); router.refresh(); } catch (e) { setError(`${r.company}: ${(e as Error).message}`); throw e; }
+    try { await save({ n: r.n, status }); router.refresh(); setSearchTick((t) => t + 1); } catch (e) { setError(`${r.company}: ${(e as Error).message}`); throw e; }
   }
   async function setNext(r: TrackerRow, text: string) {
     setError("");
@@ -85,13 +109,36 @@ export function TrackerView({ rows }: { rows: TrackerRow[] }) {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  if (!rows.length) {
-    return <p className="mt-6 rounded-lg border border-dashed border-border p-6 text-sm text-muted">Nothing in flight yet. When a job moves past Evaluated (Applied, Interview…), it shows up here.</p>;
-  }
-
   return (
     <div className="mt-5">
       <div className="flex flex-wrap items-center gap-2">
+        <label className="relative min-w-0 flex-1 basis-64">
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-faint" />
+          <input
+            type="text"
+            enterKeyHint="search"
+            aria-label="Find a job in the tracker"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Escape") setQ(""); }}
+            placeholder="Find a job: ID, company, role or link"
+            className="min-h-[40px] w-full rounded-md border border-border bg-surface pl-8 pr-8 text-sm text-foreground placeholder:text-faint"
+          />
+          {q && (
+            <button type="button" onClick={() => setQ("")} aria-label="Clear search" className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-1 text-faint hover:text-foreground"><X className="size-4" /></button>
+          )}
+        </label>
+        <button type="button" onClick={() => setAdding((a) => !a)} aria-expanded={adding} className="inline-flex min-h-[40px] items-center gap-1.5 rounded-md border border-border px-3 text-sm font-medium text-brand-text hover:bg-surface-hover">
+          <Plus className="size-4" />Add a job
+        </button>
+      </div>
+      {adding && <TrackerAddForm onShow={show} onClose={() => setAdding(false)} />}
+
+      {!rows.length && !q.trim() && (
+        <p className="mt-4 rounded-lg border border-dashed border-border p-6 text-sm text-muted">Nothing in flight yet. When a job moves past Evaluated (Applied, Interview…), it shows up here. Applied somewhere the dashboard doesn&apos;t know about? Use Add a job.</p>
+      )}
+
+      {rows.length > 0 && <div className="mt-3 flex flex-wrap items-center gap-2">
         {["All", ...statuses].map((s) => (
           <button
             key={s}
@@ -106,9 +153,11 @@ export function TrackerView({ rows }: { rows: TrackerRow[] }) {
         <button type="button" onClick={downloadCsv} className="ml-auto inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-border px-3 text-xs text-muted hover:text-foreground">
           <Download className="size-3.5" />Download CSV
         </button>
-      </div>
+      </div>}
       {error && <p role="alert" className="mt-3 text-sm text-red-700 dark:text-red-400">{error}</p>}
+      {q.trim() && rows.length > 0 && !shown.length && <p className="mt-4 text-sm text-muted">Nothing in flight matches &ldquo;{q.trim()}&rdquo;{filter !== "All" ? ` under ${filter}` : ""}.</p>}
 
+      {shown.length > 0 && <>
       {/* Phone: cards */}
       <div className="mt-4 space-y-3 md:hidden">
         <label className="flex items-center gap-2 text-xs text-faint">
@@ -184,7 +233,35 @@ export function TrackerView({ rows }: { rows: TrackerRow[] }) {
           </tbody>
         </table>
       </div>
+      </>}
+
+      {q.trim() && found?.q === q.trim() && (
+        <OtherMatches rows={others} total={found.total - rows.filter((r) => matchesQuery(r, q)).length} onChange={setStatus} />
+      )}
     </div>
+  );
+}
+
+/** Search hits that are in the tracker but not in flight (Evaluated, Discarded…): change the status here. */
+function OtherMatches({ rows, total, onChange }: { rows: TrackerRow[]; total: number; onChange: (r: TrackerRow, s: string) => Promise<void> }) {
+  if (!rows.length) return null;
+  return (
+    <section aria-labelledby="tracker-other" className="mt-6">
+      <h2 id="tracker-other" className="text-sm font-semibold text-foreground">Also in your tracker, not in flight</h2>
+      <p className="mt-0.5 text-xs text-muted">Set one to Applied (or any later stage) and it moves into the table above.{total > rows.length ? ` Showing ${rows.length} of ${total}; type more to narrow it.` : ""}</p>
+      <ul className="mt-2 divide-y divide-border rounded-xl border border-border">
+        {rows.map((r) => (
+          <li key={r.n} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-2.5 text-sm">
+            <div className="min-w-0 flex-1 basis-60">
+              <p className="font-medium text-foreground">{r.company}<span className="ml-2 text-xs font-normal text-faint">ID {r.n}</span></p>
+              <p className="text-xs leading-snug text-muted">{r.role}{r.location ? ` · ${r.location}` : ""}</p>
+            </div>
+            <StatusPill r={r} onChange={onChange} />
+            <Link href={`/pipeline/${encodeURIComponent(r.n)}`} className="tap-44 text-xs text-brand-text underline-offset-2 hover:underline">Open</Link>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -205,7 +282,7 @@ function StatusPill({ r, onChange }: { r: TrackerRow; onChange: (r: TrackerRow, 
         }}
         className={cn("min-h-[32px] cursor-pointer appearance-none rounded-full border-0 py-1 pl-3 pr-3 text-xs font-medium", pill(value))}
       >
-        {STATUS_CHOICES.map((s) => <option key={s} value={s}>{s}</option>)}
+        {(STATUS_CHOICES.includes(r.status) ? STATUS_CHOICES : [r.status, ...STATUS_CHOICES]).map((s) => <option key={s} value={s}>{s}</option>)}
       </select>
       {busy && <Loader2 className="ml-1 size-3.5 animate-spin text-faint" />}
     </span>

@@ -338,7 +338,7 @@ function retryCommand(additionsDir, env = process.env) {
   return `${overrides}CAREER_OPS_ADDITIONS=${shellQuote(additionsDir)} node ${shellQuote(join(CODE_ROOT, 'merge-tracker.mjs'))}`;
 }
 
-async function writeImport(entries, { colmap }) {
+export async function writeImport(entries, { colmap }) {
   // Private directory: --confirm must not merge or delete TSVs that were already waiting,
   // and CAREER_OPS_ADDITIONS must not point merge at a different directory than these files.
   const additionsDir = mkdtempSync(join(tmpdir(), 'import-tracker-'));

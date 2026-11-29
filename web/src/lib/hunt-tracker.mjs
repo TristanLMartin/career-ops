@@ -4,6 +4,8 @@
  * /api/status → set-status.mjs. "Next step" is a "Next: …" note in the row's Notes cell.
  */
 
+import { canonicalJobKey, normalizeUrl } from "./core/url-key.mjs";
+
 /** Statuses that are not "in flight": before applying, or dropped by the candidate. */
 const NOT_IN_FLIGHT = new Set(["evaluated", "discarded", "skip", ""]);
 
@@ -84,11 +86,12 @@ export function cellUrl(cell) {
  * @param {Array<{n:string,date:string,company:string,role:string,status:string,notes:string,url:string,location?:string,score?:string}>} apps
  * @param {ReturnType<typeof parseStatusLog>} log
  * @param {Record<string, any>} enrich  url -> data/hunt-enrich.json job
+ * @param {{all?: boolean}} [opts]  all: every row, not only the ones in flight (Tracker search)
  */
-export function trackerRows(apps, log, enrich = {}, now = Date.now()) {
+export function trackerRows(apps, log, enrich = {}, now = Date.now(), { all = false } = {}) {
   const byTracker = new Map();
   for (const [url, e] of Object.entries(enrich ?? {})) if (e?.report?.tracker) byTracker.set(String(e.report.tracker), { url, e });
-  return apps.filter((a) => isInFlight(a.status)).map((a) => {
+  return apps.filter((a) => all || isInFlight(a.status)).map((a) => {
     const url = cellUrl(a.url);
     const hit = (url && enrich[url] ? { url, e: enrich[url] } : null) ?? byTracker.get(String(a.n)) ?? null;
     const e = hit?.e ?? null;
@@ -114,6 +117,25 @@ export function trackerRows(apps, log, enrich = {}, now = Date.now()) {
       notes: a.notes ?? "",
     };
   });
+}
+
+/**
+ * Does a tracker row match what was typed in the Tracker's search box?
+ * "ID 12", "#12" or "12" → that row only. A link → the same posting (core url-key normalizer).
+ * Anything else → every word appears in the company, role, location or status.
+ */
+export function matchesQuery(row, query) {
+  const q = String(query ?? "").trim().toLowerCase();
+  if (!q) return true;
+  const id = q.match(/^(?:id\s*|#\s*)?(\d{1,6})$/);
+  if (id) return String(row.n) === String(Number(id[1]));
+  if (/^https?:\/\//.test(q)) {
+    const raw = String(query).trim();
+    const same = (f) => { const a = f(row.url ?? ""), b = f(raw); return Boolean(a) && a === b; };
+    return Boolean(row.url) && (same(normalizeUrl) || same(canonicalJobKey));
+  }
+  const hay = [row.company, row.role, row.location, row.status].join(" ").toLowerCase();
+  return q.split(/\s+/).every((w) => hay.includes(w));
 }
 
 const STATUS_ORDER = ["Offer", "Hired", "Interview", "Assessment", "Responded", "Applied", "Speculative", "Rejected"];
