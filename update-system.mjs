@@ -420,6 +420,7 @@ export const USER_PATHS = [
   'output/',
   'jds/',
   'writing-samples/',
+  'references/',
   'config/plugins.yml',
   'plugins.local/',
   'plugins.lock',

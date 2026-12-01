@@ -114,6 +114,9 @@ interview-prep/sessions/*
 writing-samples/*
 !writing-samples/README.md
 
+# Reference library (user's own material for tailoring — never committed; read by tailoring only)
+/references/
+
 # User config and customization (never auto-updated)
 config/profile.yml
 config/cv-facts.json

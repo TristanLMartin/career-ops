@@ -11,6 +11,7 @@ const LIB = {
   followups: "web/src/lib/hunt-followups.mjs",
   kinds: "web/src/lib/hunt-message-kinds.mjs",
   messagesView: "web/src/lib/hunt-messages-view.mjs",
+  references: "web/src/lib/hunt-references.mjs",
   study: "web/src/lib/hunt-study.mjs",
   studyDays: "web/src/lib/hunt-study-days.mjs",
   trackerTable: "web/src/lib/tracker-table.mjs",

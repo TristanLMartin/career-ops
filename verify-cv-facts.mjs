@@ -12,7 +12,7 @@
  *   node verify-cv-facts.mjs --self-test
  */
 
-import { existsSync, readFileSync } from 'fs';
+import { existsSync, readdirSync, readFileSync } from 'fs';
 import { isAbsolute, join, basename } from 'path';
 import { isMainModule } from './lib/is-main-module.mjs';
 import { getCareerOpsRoot } from './path-resolver.mjs';
@@ -38,7 +38,18 @@ import { findExperienceSections, headingText, boldLineText, toPlainText, normali
 // So one invocation both invented failures and silently skipped half its
 // checks. --source and --config still override; only the defaults move.
 const DATA_ROOT = getCareerOpsRoot();
-const DEFAULT_SOURCES = [join(DATA_ROOT, 'cv.md'), join(DATA_ROOT, 'article-digest.md')];
+// hunt: the reference library (references/<id>.md, web/src/lib/hunt-references.mjs) is the
+// candidate's own material that tailoring may draw on, so its items are sources too. INDEX.md and
+// README.md are not items.
+function referenceSources(root) {
+  const dir = join(root, 'references');
+  try {
+    return readdirSync(dir).filter((n) => n.endsWith('.md') && !/^(index|readme)\.md$/i.test(n)).sort().map((n) => join(dir, n));
+  } catch {
+    return [];
+  }
+}
+const DEFAULT_SOURCES = [join(DATA_ROOT, 'cv.md'), join(DATA_ROOT, 'article-digest.md'), ...referenceSources(DATA_ROOT)];
 const DEFAULT_CONFIG = join(DATA_ROOT, 'config', 'cv-facts.json');
 const TOOL_PROSE_WORDS = new Set([
   'a', 'an', 'and', 'at', 'built', 'by', 'containerized', 'deployment',

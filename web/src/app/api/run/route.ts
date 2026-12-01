@@ -23,6 +23,7 @@ import { buildPrompt, isShellSafeCompanyName } from "@/lib/run-prompts.mjs";
 import { isTruncatedJd, prefetchJd } from "@/lib/jd-prefetch.mjs";
 // hunt: JDs cached by scripts/hunt-jd-fetch.mjs for big-tech careers sites
 import { cachedJd } from "@/lib/hunt-jd-cache.mjs";
+import { referencesPromptLine } from "@/lib/hunt-references.mjs"; // hunt: reference library
 import { runCoreCli } from "@/lib/core-cli";
 import { parseCoverRequest } from "@/lib/cover-brief.mjs";
 import { capabilitiesFor } from "@/lib/worker-capabilities.mjs";
@@ -282,6 +283,7 @@ export async function POST(req: Request) {
         : instructionFile?.reference,
       prefetchedJd,
       closedEvidence,
+      references: kind === "pdf" || kind === "cover" ? referencesPromptLine(careerOpsRoot()) : "", // hunt: reference library
     });
 
     const isClaude = cliId === "claude";

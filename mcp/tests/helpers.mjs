@@ -49,12 +49,30 @@ export async function startFakeDashboard(root) {
   const kinds = await lib("hunt-message-kinds.mjs");
   const study = await lib("hunt-study.mjs");
   const plan = await lib("hunt-study-plan.mjs");
+  const refs = await lib("hunt-references.mjs");
   const statusCli = await lib("status-cli.mjs");
   const calls = [];
   // GET /api/profile/home: tests set `home` to the body to serve, or to { status, body } to fail.
   const state = { home: { ...HOME_FIXTURE } };
   const send = (res, status, obj) => { res.writeHead(status, { "content-type": "application/json" }); res.end(JSON.stringify(obj)); };
   const server = http.createServer(async (req, res) => {
+    // /api/profile/references: through the real storage lib, like the route.
+    if (req.url.startsWith("/api/profile/references")) {
+      const sp = new URL(req.url, "http://x").searchParams;
+      try {
+        if (req.method === "DELETE") { calls.push({ method: req.method, url: req.url, body: null }); return send(res, 200, refs.removeReference(root, sp.get("id") ?? "")); }
+        if (req.method === "POST") {
+          const b = await readBody(req);
+          calls.push({ method: req.method, url: req.url, body: b });
+          if (!b) return send(res, 400, { error: "Send JSON." });
+          return send(res, 200, { item: refs.saveReference(root, { id: b.id || null, title: b.title, tags: b.tags, summary: b.summary, body: b.body }) });
+        }
+      } catch (e) {
+        if (e instanceof refs.ReferenceError) return send(res, e.status, { error: e.message });
+        throw e;
+      }
+      return send(res, 405, { error: "method" });
+    }
     if (req.method === "GET" && req.url === "/api/profile/followups") {
       calls.push({ method: req.method, url: req.url, body: null });
       const { followupsBody } = await import("./followups-reader.mjs");

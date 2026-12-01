@@ -7,6 +7,7 @@ import { dashboardPost, dashboardGetJson } from "./dashboard-client.mjs";
 import { localWhen, trackerLabel, parseTrackerRef } from "./format.mjs";
 import { evalTools, runHook } from "./eval-tools.mjs";
 import { studyTools } from "./study-tools.mjs";
+import { referenceTools } from "./reference-tools.mjs";
 
 const k = (n) => `$${Math.round(n / 1000)}k`;
 const clip = (s, n) => { const t = String(s ?? "").replace(/\s+/g, " ").trim(); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
@@ -437,6 +438,8 @@ function studyOut(s) {
 Object.assign(TOOLS, evalTools({ profileArg, jobIndex }));
 // Study plan editing (writes through the dashboard): src/study-tools.mjs.
 Object.assign(TOOLS, studyTools({ profileArg }));
+// Reference library (saves and removals through the dashboard): src/reference-tools.mjs.
+Object.assign(TOOLS, referenceTools({ profileArg }));
 
 export function registerTools(server, { config, onCall = () => {} }) {
   for (const [name, t] of Object.entries(TOOLS)) {

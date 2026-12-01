@@ -24,6 +24,7 @@ import { isMainModule } from "../lib/is-main-module.mjs";
 import { requireSpendConsent } from "../lib/cli-guard.mjs";
 import { localToday } from "../lib/local-today.mjs";
 import { gateAnswers } from "../lib/hunt-tailor-fact-gate.mjs";
+import { referencesPromptLine } from "../web/src/lib/hunt-references.mjs";
 import { ANSWERS_ENVELOPE, COVER_ENVELOPE, answersPrompt, coverPrompt, coverRepairPrompt, parseEnvelope, questionsFor } from "../lib/hunt-tailor-prompts.mjs";
 
 const CODE_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -148,9 +149,9 @@ export async function run(args, { root = getCareerOpsRoot(), claude = runClaude,
   let brief = null;
   if (kind === "cover") {
     brief = args.input ? JSON.parse(fs.readFileSync(args.input, "utf8")) : { why: "", problem: "", approach: "", tone: "mirror" };
-    prompt = coverPrompt({ reportFile, report: pad(n), company, brief, today });
+    prompt = coverPrompt({ reportFile, report: pad(n), company, brief, today, references: referencesPromptLine(root) });
   } else {
-    prompt = answersPrompt({ reportFile, report: pad(n), company, questions: questionsFor(reportText), today });
+    prompt = answersPrompt({ reportFile, report: pad(n), company, questions: questionsFor(reportText), today, references: referencesPromptLine(root) });
   }
   if (args.promptOnly) return { prompt };
 
