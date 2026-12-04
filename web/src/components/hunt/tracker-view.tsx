@@ -6,13 +6,15 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowDown, ArrowUp, ChevronRight, Download, ExternalLink, Loader2, Plus, Search, X } from "lucide-react";
 import { cn } from "@/lib/cn";
-import { TRACKER_STATUSES, matchesQuery, payLabel, sortRows, trackerCsvText } from "@/lib/hunt-tracker.mjs";
+import { TRACKER_STATUSES, escapeNote, matchesQuery, payLabel, sortRows, trackerCsvText, unescapeNote } from "@/lib/hunt-tracker.mjs";
 import { LIST_SEARCH_DEBOUNCE_MS } from "@/lib/list-search-sync.mjs";
 import { TrackerAddForm } from "@/components/hunt/tracker-add-form"; // hunt: add a job by hand
 
 export type TrackerRow = {
   n: string; company: string; role: string; status: string; applied: string; appliedApprox: boolean; updated: string;
   next: string; nextRaw: string; base: [number, number] | null; tc: number | null; location: string; url: string; score: string; notes: string;
+  /** hunt: study materials for this row; set by the Tracker page. */
+  materials?: number;
 };
 
 type SortKey = "company" | "role" | "status" | "applied" | "updated" | "next" | "pay" | "location";
@@ -96,7 +98,7 @@ export function TrackerView({ rows, initialQuery = "" }: { rows: TrackerRow[]; i
   async function setNext(r: TrackerRow, text: string) {
     setError("");
     try {
-      await save({ n: r.n, status: r.status, note: `Next: ${text}`, ...(r.nextRaw ? { replaceNote: r.nextRaw } : {}) });
+      await save({ n: r.n, status: r.status, note: `Next: ${escapeNote(text)}`, ...(r.nextRaw ? { replaceNote: r.nextRaw } : {}) });
       router.refresh();
     } catch (e) { setError(`${r.company}: ${(e as Error).message}`); throw e; }
   }
@@ -325,10 +327,11 @@ function RowDetails({ r }: { r: TrackerRow }) {
       <p className="text-xs text-faint">
         ID {r.n}{r.score && r.score !== "N/A" ? ` · score ${r.score}` : ""}{payLabel(r) ? ` · ${payLabel(r)}` : ""}{r.location ? ` · ${r.location}` : ""}
       </p>
-      {r.notes && <p className="whitespace-pre-wrap break-words text-xs leading-relaxed text-muted">{r.notes}</p>}
+      {r.notes && <p className="whitespace-pre-wrap break-words text-xs leading-relaxed text-muted">{unescapeNote(r.notes)}</p>}
       <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs">
         <Link href={`/pipeline/${encodeURIComponent(r.n)}`} className="tap-44 text-brand-text underline-offset-2 hover:underline">Open evaluation</Link>
         {r.url && <a href={r.url} target="_blank" rel="noreferrer" className="tap-44 inline-flex items-center gap-1 text-muted hover:text-foreground">Posting<ExternalLink className="size-3" /></a>}
+        {!!r.materials && <Link href={`/study-materials?tracker=${encodeURIComponent(r.n)}`} className="tap-44 text-brand-text underline-offset-2 hover:underline">Study materials ({r.materials})</Link>}
       </div>
     </div>
   );

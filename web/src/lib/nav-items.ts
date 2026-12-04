@@ -1,4 +1,4 @@
-import { LayoutDashboard, Compass, ListChecks, Radar, BarChart3, FileText, Files, Settings, CalendarClock, Mail, Bot, GraduationCap, Sheet } from "lucide-react";
+import { LayoutDashboard, Compass, ListChecks, Radar, BarChart3, FileText, Files, Settings, CalendarClock, Mail, Bot, GraduationCap, Sheet, Library } from "lucide-react";
 import type { ComponentType, SVGProps } from "react";
 
 // Single source of truth for the app's primary destinations — shared by the
@@ -12,13 +12,14 @@ export type NavItem = {
   more?: boolean;
 };
 
-// hunt: Home, Jobs, Tracker, Inbox and Study up front; everything else under "More".
+// hunt: Home, Jobs, Tracker, Inbox, Study and Study materials up front; everything else under "More".
 export const NAV_ITEMS: NavItem[] = [
   { href: "/", label: "Home", icon: LayoutDashboard },
   { href: "/pipeline", label: "Jobs", icon: ListChecks },
   { href: "/tracker", label: "Tracker", icon: Sheet }, // hunt: every job in flight, spreadsheet-style
   { href: "/inbox", label: "Inbox", icon: Mail }, // hunt: Messages + Follow-ups in one page (Needs my reply / Waiting on them)
   { href: "/study", label: "Study", icon: GraduationCap }, // hunt: interview prep checklist + flashcards
+  { href: "/study-materials", label: "Study materials", icon: Library }, // hunt: recruiter prep material per company and job
   { href: "/explore", label: "Explore", icon: Compass, more: true },
   { href: "/scheduled-scans", label: "Scheduled scans", icon: CalendarClock, more: true },
   { href: "/portals", label: "Portals", icon: Radar, more: true },

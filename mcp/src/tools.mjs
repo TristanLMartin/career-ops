@@ -8,6 +8,7 @@ import { localWhen, trackerLabel, parseTrackerRef } from "./format.mjs";
 import { evalTools, runHook } from "./eval-tools.mjs";
 import { studyTools } from "./study-tools.mjs";
 import { referenceTools } from "./reference-tools.mjs";
+import { studyMaterialTools, taskMaterialMap } from "./study-material-tools.mjs";
 
 const k = (n) => `$${Math.round(n / 1000)}k`;
 const clip = (s, n) => { const t = String(s ?? "").replace(/\s+/g, " ").trim(); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
@@ -69,7 +70,9 @@ function findJob(idx, ref) {
   if (n && idx.appByN.has(n)) {
     const app = idx.appByN.get(n);
     const url = idx.M.tracker.cellUrl(app.url);
-    return (url && idx.byUrl.get(url)) ?? idx.rows.find((r) => String(r.e.report?.tracker) === n) ?? { id: null, url, e: null, app, status: app.status.trim() };
+    // A hand-added row has no posting URL: cellUrl gives "", which is not nullish, so test it
+    // explicitly or the "" short-circuits the fallbacks and the row looks missing.
+    return (url ? idx.byUrl.get(url) : undefined) ?? idx.rows.find((r) => String(r.e.report?.tracker) === n) ?? { id: null, url: url || null, e: null, app, status: app.status.trim() };
   }
   return null;
 }
@@ -232,7 +235,8 @@ export const TOOLS = {
         const cur = M.tracker.nextStep(app.notes);
         let text = clean(a.next_step ?? cur.text);
         if (a.next_date != null) text = text.replace(/\b20\d\d-\d\d-\d\d\b/g, "").replace(/\s{2,}/g, " ").trim();
-        const note = `Next: ${[text, a.next_date].filter(Boolean).join(" ")}`;
+        // Notes are joined by "; ": escape a ";" in the step so it is read back whole.
+        const note = `Next: ${M.tracker.escapeNote([text, a.next_date].filter(Boolean).join(" "))}`;
         notes.push(cur.raw ? { note, replaceNote: cur.raw } : { note });
       }
       if (a.interview_date != null) {
@@ -306,7 +310,7 @@ export const TOOLS = {
     input: { profile: profileArg },
     async run(data) {
       const s = await data.study();
-      return studyOut(s);
+      return studyOut(s, await taskMaterialMap(data));
     },
   },
 
@@ -319,7 +323,8 @@ export const TOOLS = {
       if (!item) throw new ToolError(`No study task "${a.id}". Use get_study_today for ids.`);
       const res = await dashboardPost(data.p, "/api/profile/study", { op: "tick", id: a.id, value: a.done });
       if (!res.ok) throw new ToolError(`Dashboard refused the change: ${res.json?.error ?? `HTTP ${res.status}`}.`);
-      return { ok: true, task: clip(item.text, 120), done: a.done, today: studyOut(await new ProfileData(data.p).study()) };
+      const fresh = new ProfileData(data.p);
+      return { ok: true, task: clip(item.text, 120), done: a.done, today: studyOut(await fresh.study(), await taskMaterialMap(fresh)) };
     },
   },
 
@@ -411,6 +416,12 @@ export const TOOLS = {
         const skipped = Object.values(b.skipped_on_purpose ?? {}).reduce((n, x) => n + x.count, 0);
         lines.push(`Scoring: ${b.judged} judged · ${b.sonnet_eligible.count} worth an evaluation run (~$${b.sonnet_eligible.estimate_usd}, needs the user's OK) · ${b.no_quick_score_yet?.count ?? 0} new with no quick score yet (the daily quick-score job handles them; normal, not a problem) · ${skipped} skipped on purpose · ${b.hidden_by_rules?.count ?? 0} hidden by the full-time / base-floor rules. Details: get_scoring_status.`);
       } catch { /* optional here; get_scoring_status reports the hook's own error */ }
+      try {
+        const M = await data.M();
+        const sm = M.studyMaterials.materialsSummary(data.root);
+        const extra = [sm.awaiting_files.length ? `${sm.awaiting_files.length} file${sm.awaiting_files.length === 1 ? "" : "s"} waiting to be dropped into the inbox` : "", sm.inbox ? `${sm.inbox} in the inbox to import` : ""].filter(Boolean);
+        lines.push(`Study materials: ${sm.total} items, ${sm.unscheduled} not yet in the plan${extra.length ? ` (${extra.join("; ")})` : ""}. Details: list_study_materials.`);
+      } catch { /* optional line */ }
       const scan = await data.lastScanAt();
       const inbox = await data.pendingInboxCount();
       const cost = await data.weekCost();
@@ -420,13 +431,16 @@ export const TOOLS = {
   },
 };
 
-function studyOut(s) {
+/** Linked study materials for a task, as get_study_plan / get_study_today show them. */
+export const taskMaterialsOut = (map, id) => (map.get(id) ?? []).map((m) => ({ id: m.id, title: m.title }));
+
+function studyOut(s, materials = new Map()) {
   if (!s.days.length) return { plan: false, message: "No study plan yet." };
   if (!s.today) return { plan: true, complete: true, progress: s.progress };
   return {
     day: compact({ n: s.today.n, title: s.today.title, theme: s.today.theme, section: s.today.section, fast_track: s.today.fast || null }),
     progress: `${s.progress.done} of ${s.progress.total} days done`,
-    tasks: s.today.items.map((i) => compact({ id: i.id, type: i.type, text: i.text, done: !!s.state.ticks[i.id], star: i.star || null })),
+    tasks: s.today.items.map((i) => compact({ id: i.id, type: i.type, text: i.text, done: !!s.state.ticks[i.id], star: i.star || null, materials: taskMaterialsOut(materials, i.id) })),
   };
 }
 
@@ -440,6 +454,8 @@ Object.assign(TOOLS, evalTools({ profileArg, jobIndex }));
 Object.assign(TOOLS, studyTools({ profileArg }));
 // Reference library (saves and removals through the dashboard): src/reference-tools.mjs.
 Object.assign(TOOLS, referenceTools({ profileArg }));
+// Study materials library (writes through the dashboard): src/study-material-tools.mjs.
+Object.assign(TOOLS, studyMaterialTools({ profileArg, jobIndex, findJob }));
 
 export function registerTools(server, { config, onCall = () => {} }) {
   for (const [name, t] of Object.entries(TOOLS)) {

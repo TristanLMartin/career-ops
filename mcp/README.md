@@ -110,6 +110,13 @@ Every tool takes an optional `profile` (a profile id from your config; default: 
 | `archive_study_task(task_id)` / `unarchive_study_task(task_id)` | Hide or restore a task (no delete) | `POST /api/profile/study-plan` |
 | `add_study_day(after_day, theme or title, section?)` / `update_study_day(day, theme?, title?, section?)` | Insert, rename or move a day; later days renumber, tasks keep ids and done state | `POST /api/profile/study-plan` |
 | `add_study_cards(cards[{front, back, tags?}])` | Append flashcards to the Study deck, skipping fronts already there | `POST /api/profile/study-plan` |
+| `list_study_materials(company?, tracker_id?, kind?, status?, tag?, query?, unscheduled_only?)` | Study materials library (recruiter prep material), grouped by company then job; no bytes. Plan builders call it with `unscheduled_only` first | read |
+| `get_study_material(id, include_text?, offset?, max_chars?)` | Full record + stored text (PDF/DOCX/MD/TXT or page snapshot), paginated | read |
+| `add_study_material(company? \| tracker_id? \| job_id?, title?, kind?, source?, url?, fetch?, snapshot?, content_base64? + filename?, awaiting_file?, ...)` | Link, note or small file (≤2 MB inline). `fetch` downloads public PDF/DOCX/MD/TXT (size cap, type check, timeout, no private addresses), snapshots HTML, takes YouTube/Loom titles from oEmbed (never downloads video) | `POST /api/profile/study-materials` |
+| `update_study_material(id, ...)` / `remove_study_material(id)` | Edit, change status, move to another job/company (files move); remove = soft delete to `_trash/` | same |
+| `link_study_task(material_id, task_id)` / `unlink_study_task(...)` | Link stored on the material; `get_study_plan`/`get_study_today` show `materials` per task; `add_study_task` takes `material_ids` | same |
+| `upload_study_file_chunk(upload_id, index, total, content_base64)` / `finish_study_upload(upload_id, sha256, filename, ...)` | Big files in ~200 KB pieces; the server checks the sha256 | same (raw bytes for chunks) |
+| `import_study_inbox(company?, tracker_id?, title?, source?, files?)` | Files dropped in `data/study-materials/inbox/` (sidecar JSON, or a record awaiting that name) | same |
 
 ## Auth and logs
 

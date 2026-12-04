@@ -11,6 +11,7 @@ import { companyAnchor, companySections, designPromptIndex, parseCheckpoints, pa
 import { readHuntEnrichment } from "@/lib/hunt-data";
 import { parseStatusLog, trackerRows } from "@/lib/hunt-tracker.mjs";
 import { StudyApp, type StudyTab } from "@/components/hunt/study-app";
+import { taskMaterials } from "@/lib/hunt-study-materials.mjs";
 import type { DaysDoc, Interview2, Prompt } from "@/components/hunt/study-v2";
 
 function read(rel: string): string {
@@ -33,6 +34,16 @@ function interviews(companiesMd: string): Interview2[] {
   } catch {
     return [];
   }
+}
+
+/** Each task's linked study materials ("Covers: ..." chips). The link lives on the material. */
+function withMaterials(doc: DaysDoc): DaysDoc {
+  let map = new Map<string, { id: string; title: string }[]>();
+  try { map = taskMaterials(careerOpsRoot()); } catch { return doc; }
+  const tag = (d: DaysDoc["days"][number]) => { for (const i of d.items) { const m = map.get(i.id); if (m) i.materials = m.map(({ id, title }) => ({ id, title })); } };
+  doc.days.forEach(tag);
+  for (const s of doc.sections) for (const w of s.weeks) w.days.forEach(tag);
+  return doc;
 }
 
 export function StudyPageBody({ tab = "home" }: { tab?: StudyTab }) {
@@ -60,7 +71,7 @@ export function StudyPageBody({ tab = "home" }: { tab?: StudyTab }) {
           cards={cards}
           plan={plan ? parsePlan(plan) : []}
           initialState={state}
-          daysDoc={parseDays(days) as DaysDoc}
+          daysDoc={withMaterials(parseDays(days) as DaysDoc)}
           docs={docs}
           prompts={designPromptIndex(docs.design) as Prompt[]}
           checkpoints={parseCheckpoints(docs.checkpoints)}

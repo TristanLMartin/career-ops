@@ -8,6 +8,7 @@ import http from "node:http";
 import { execFile } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { loadConfig } from "../src/config.mjs";
+import { ProfileData } from "../src/data.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 // The career-ops checkout this mcp/ folder sits in (its dashboard helpers and set-status.mjs).
@@ -50,6 +51,8 @@ export async function startFakeDashboard(root) {
   const study = await lib("hunt-study.mjs");
   const plan = await lib("hunt-study-plan.mjs");
   const refs = await lib("hunt-references.mjs");
+  const mats = await lib("hunt-study-materials.mjs");
+  // URL fetches in study-material tests go to this stand-in (set state.fetchImpl), never the network.
   const statusCli = await lib("status-cli.mjs");
   const calls = [];
   // GET /api/profile/home: tests set `home` to the body to serve, or to { status, body } to fail.
@@ -83,6 +86,29 @@ export async function startFakeDashboard(root) {
       const h = state.home;
       if (h && typeof h.status === "number") { res.writeHead(h.status, { "content-type": "text/plain" }); return res.end(String(h.body ?? "")); }
       return send(res, 200, h);
+    }
+    // /api/profile/study-materials: the real lib, like the route (raw bytes for op=file / op=chunk).
+    if (req.url.startsWith("/api/profile/study-materials")) {
+      const sp = new URL(req.url, "http://x").searchParams;
+      const chunks = [];
+      for await (const c of req) chunks.push(c);
+      const raw = Buffer.concat(chunks);
+      const pd = new ProfileData({ id: "me", dataDir: root, codeRoot: CODE_ROOT });
+      const ctx = { apps: await pd.applications(), fetchImpl: state.fetchImpl, lookup: state.lookup };
+      try {
+        if (sp.get("op") === "chunk") { calls.push({ method: req.method, url: req.url, bytes: raw.length }); return send(res, 200, mats.uploadChunk(root, { upload_id: sp.get("upload_id"), index: sp.get("index"), total: sp.get("total"), bytes: raw })); }
+        if (sp.get("op") === "file") {
+          calls.push({ method: req.method, url: req.url, bytes: raw.length });
+          const out = await mats.addMaterial(root, { company: sp.get("company") || undefined, tracker_id: sp.get("tracker") || undefined, job_id: sp.get("job_id") || undefined, title: sp.get("title") || undefined, source: sp.get("source") || undefined, kind: sp.get("kind") || undefined, summary: sp.get("summary") || undefined, tags: sp.get("tags") || undefined, filename: sp.get("filename") || "file", bytes: raw }, ctx);
+          return send(res, out.created ? 201 : 200, out);
+        }
+        const b = JSON.parse(raw.toString("utf8"));
+        calls.push({ method: req.method, url: req.url, body: b });
+        return send(res, 200, await mats.applyMaterialOp(root, b, ctx));
+      } catch (e) {
+        if (e instanceof mats.MaterialError) return send(res, e.status, { error: e.message });
+        throw e;
+      }
     }
     const body = await readBody(req);
     calls.push({ method: req.method, url: req.url, body });
@@ -160,6 +186,7 @@ export async function startFakeDashboard(root) {
   return {
     port: server.address().port, calls,
     setHome(h) { state.home = h; },
+    setFetch(fetchImpl, lookup) { state.fetchImpl = fetchImpl; state.lookup = lookup; },
     close: () => new Promise((r) => server.close(r)),
   };
 }

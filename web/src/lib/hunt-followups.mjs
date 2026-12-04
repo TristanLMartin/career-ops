@@ -106,21 +106,33 @@ export function buildOpportunities({ entries = [], tracker = [], threads = [], c
 
   const opps = new Map(); // key -> opportunity
   const ensure = (key, init) => { if (!opps.has(key)) opps.set(key, { key, rows: [], people: [], threads: [], ...init }); return opps.get(key); };
-  for (const [n, r] of candidates) ensure(`t${n}`, { title: r.company, company: r.company }).rows.push(r);
+  // home: tracker number -> the opportunity holding that row. A row can move (an agency
+  // recruiter's rows become one opportunity), so always look it up here, never by `t${n}`.
+  const home = new Map();
+  for (const [n, r] of candidates) { const o = ensure(`t${n}`, { title: r.company, company: r.company }); o.rows.push(r); home.set(n, o); }
 
   const loose = [];
   for (const p of people.values()) {
     const hits = attach(p);
     if (hits.length === 1) {
-      const o = opps.get(`t${hits[0]}`);
+      const o = home.get(hits[0]);
       o.people.push(p); o.threads.push(...p.threads);
     } else if (hits.length > 1) {
       // an agency recruiter covering several roles: one row under the person
       const agency = (rowsByN.get(hits[0])?.notes ?? "").match(new RegExp(`${p.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*\\(([^)]+)\\)`, "i"))?.[1] ?? p.name;
-      const companies = hits.map((n) => rowsByN.get(n).company);
-      const o = ensure(`p${p.key}`, { title: `${agency}: ${companies.join(", ")}`, company: companies.join(", ") });
+      const o = ensure(`p${p.key}`, { title: "", company: "" });
       o.people.push(p); o.threads.push(...p.threads);
-      for (const n of hits) { o.rows.push(...opps.get(`t${n}`).rows); opps.delete(`t${n}`); }
+      // fold in whatever already holds each row (its own row, or another recruiter's group,
+      // with that group's people and threads), so every row stays in exactly one opportunity
+      for (const n of hits) {
+        const from = home.get(n);
+        if (!from || from === o) continue;
+        o.rows.push(...from.rows); o.people.push(...from.people); o.threads.push(...from.threads);
+        for (const r of from.rows) home.set(String(r.n), o);
+        opps.delete(from.key);
+      }
+      const companies = [...new Set(o.rows.map((r) => r.company))];
+      o.title = `${agency}: ${companies.join(", ")}`; o.company = companies.join(", ");
     } else {
       loose.push(p);
     }

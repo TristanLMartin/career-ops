@@ -29,15 +29,52 @@ export function parseStatusLog(text) {
 const DATE = /\b(20\d{2}-\d{2}-\d{2})\b/g;
 
 /** The Notes cell split at "; " the way set-status.mjs splits it. */
-export function noteParts(notes) {
-  return String(notes ?? "").split(/;\s+/).map((s) => s.trim()).filter(Boolean);
+/** Positions of every "(" … ")" pair that closes (an unmatched "(" protects nothing). */
+function parenSpans(s) {
+  const open = [], spans = [];
+  for (let i = 0; i < s.length; i++) {
+    if (s[i] === "(") open.push(i);
+    else if (s[i] === ")" && open.length) spans.push([open.pop(), i]);
+  }
+  return spans;
 }
 
-/** The latest "Next: …" note, or "" — and the exact note text, for --replace-note. */
+/**
+ * Notes are one cell, entries joined by "; ". A ";" is NOT a boundary when it sits inside
+ * parentheses or is escaped as "\;" (escapeNote). Parts are returned as stored (escapes kept),
+ * so a part can be passed back as --replace-note.
+ */
+export function noteParts(notes) {
+  const s = String(notes ?? "");
+  const spans = parenSpans(s);
+  const parts = [];
+  let from = 0;
+  for (const m of s.matchAll(/;\s+/g)) {
+    const i = m.index;
+    if (i > 0 && s[i - 1] === "\\") continue;
+    if (spans.some(([a, b]) => a < i && i < b)) continue;
+    parts.push(s.slice(from, i));
+    from = i + m[0].length;
+  }
+  parts.push(s.slice(from));
+  return parts.map((p) => p.trim()).filter(Boolean);
+}
+
+/** A note's display text: "\;" escapes read back as ";". */
+export const unescapeNote = (text) => String(text ?? "").replace(/\\;/g, ";");
+
+/** Text to store in a note: a ";" that noteParts would split on is escaped as "\;". */
+export function escapeNote(text) {
+  const s = String(text ?? "");
+  const spans = parenSpans(s);
+  return s.replace(/(\\?);(?=\s)/g, (m, esc, i) => (esc || spans.some(([a, b]) => a < i && i < b) ? m : "\\;"));
+}
+
+/** The latest "Next: …" note, or "" — its display text, and the exact stored note, for --replace-note. */
 export function nextStep(notes) {
   const parts = noteParts(notes).filter((p) => /^next:\s*/i.test(p));
   const raw = parts.length ? parts[parts.length - 1] : "";
-  return { text: raw.replace(/^next:\s*/i, ""), raw };
+  return { text: unescapeNote(raw.replace(/^next:\s*/i, "")), raw };
 }
 
 /**

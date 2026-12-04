@@ -14,6 +14,7 @@ import { JobRating } from "@/components/hunt/job-rating"; // hunt: your 1-5 rati
 import { StarButton } from "@/components/hunt/star-button"; // hunt: star the company (filter only)
 import type { HuntEnrichment } from "@/lib/hunt-types";
 import { findEnrichRow, payLine } from "@/lib/hunt-job-pay.mjs";
+import { StudyMaterialsSection } from "@/components/hunt/study-materials-section"; // hunt: prep material for this row
 
 export const dynamic = "force-dynamic";
 
@@ -62,6 +63,7 @@ export default async function ReportPage({ params, searchParams }: {
       reportNum={reportNum}
       pay={pay}
       rankSlot={rankSlot}
+      studySlot={app ? <StudyMaterialsSection tracker={app.n} /> : null}
     />
   );
 }

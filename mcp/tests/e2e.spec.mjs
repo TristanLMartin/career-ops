@@ -37,7 +37,7 @@ const call = async (name, args = {}) => {
 
 test("lists exactly the twenty-two tools, all with descriptions and a profile arg", async () => {
   const { tools } = await client.listTools();
-  assert.deepEqual(tools.map((t) => t.name).sort(), ["add_job_by_url", "add_tracker_entry", "complete_study_task", "evaluate_jobs", "get_eval_run", "get_job", "get_study_today", "get_scoring_status", "get_summary", "list_eval_runs", "list_followups", "list_tracker", "mark_followup", "search_jobs", "update_tracker", "get_study_plan", "add_study_task", "update_study_task", "archive_study_task", "unarchive_study_task", "add_study_day", "update_study_day", "add_study_cards", "list_references", "get_reference", "save_reference", "remove_reference"].sort());
+  assert.deepEqual(tools.map((t) => t.name).sort(), ["add_job_by_url", "add_tracker_entry", "complete_study_task", "evaluate_jobs", "get_eval_run", "get_job", "get_study_today", "get_scoring_status", "get_summary", "list_eval_runs", "list_followups", "list_tracker", "mark_followup", "search_jobs", "update_tracker", "get_study_plan", "add_study_task", "update_study_task", "archive_study_task", "unarchive_study_task", "add_study_day", "update_study_day", "add_study_cards", "list_references", "get_reference", "save_reference", "remove_reference", "list_study_materials", "get_study_material", "add_study_material", "update_study_material", "remove_study_material", "link_study_task", "unlink_study_task", "upload_study_file_chunk", "finish_study_upload", "import_study_inbox"].sort());
   for (const t of tools) {
     assert.ok(t.description.length > 30, t.name);
     assert.ok(t.inputSchema.properties.profile, t.name);

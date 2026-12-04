@@ -16,7 +16,7 @@ function urlOf(s) {
   return v.match(MD_LINK)?.[1] ?? v.match(BARE_URL)?.[0] ?? "";
 }
 
-function keyOf(u) {
+export function keyOf(u) {
   const raw = urlOf(u);
   if (!raw) return "";
   try { return normalizeUrl(raw) || raw; } catch { return raw; }

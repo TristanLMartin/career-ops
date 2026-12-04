@@ -66,3 +66,22 @@ test("scheduledCall reads the date and time from the row notes", () => {
   assert.deepEqual(scheduledCall(tracker[0], now), { label: "Mon 11/23 10:30 AM", day: "2026-11-23" });
   assert.equal(scheduledCall(row(1, "X", "Applied", "applied via Workday", ""), now), null);
 });
+
+test("two agency recruiters sharing a row, and a person on a row already moved, never crash (list_followups)", () => {
+  const rows = [
+    row(436, "Valon", "Responded", "Recruiter James Barraclough (Goodman Masson), intro pending"),
+    row(437, "Nourish", "Responded", "James Barraclough (Goodman Masson) and Priya Shankar (Goodman Masson); hiring manager Olivia Nguyen"),
+    row(438, "Ramp", "Responded", "Recruiter Priya Shankar (Goodman Masson)"),
+  ];
+  const ths = [
+    th({ id: "james", name: "James Barraclough", date: "2026-11-20T00:00:00Z", mine: true }),
+    th({ id: "priya", name: "Priya Shankar", date: "2026-11-20T01:00:00Z", mine: true }),
+    th({ id: "olivia", name: "Olivia Nguyen", date: "2026-11-20T02:00:00Z", mine: true }),
+  ];
+  const opps = buildOpportunities({ tracker: rows, threads: ths, now });
+  const holding = (n) => opps.filter((o) => o.rows.some((r) => r.n === n));
+  for (const n of ["436", "437", "438"]) assert.equal(holding(n).length, 1, `row ${n} is in exactly one opportunity`);
+  const o = holding("437")[0];
+  assert.deepEqual(o.rows.map((r) => r.n).sort(), ["436", "437", "438"]);
+  assert.deepEqual(o.threads.map((t) => t.id).sort(), ["james", "olivia", "priya"]);
+});

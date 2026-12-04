@@ -62,6 +62,7 @@ export function ReportView({
   reportNum = null,
   pay = null,
   rankSlot = null,
+  studySlot = null,
 }: {
   id: string;
   app: Application | null;
@@ -86,6 +87,8 @@ export function ReportView({
   pay?: { kind: string; posted: string | null; estimated: string | null; text: string } | null;
   /** hunt: Best overall rank and the collapsed "Why this rank", rendered by the page. */
   rankSlot?: { rank: number | null; why: import("react").ReactNode } | null;
+  /** hunt: the tracker row's study materials section, rendered by the page. */
+  studySlot?: import("react").ReactNode;
 }) {
   const meta = report ? parseReport(report) : null;
   const field = (label: string) => meta?.fields.find((f) => f.label === label)?.value;
@@ -172,6 +175,7 @@ export function ReportView({
         <ReferralLinks company={app?.company || meta?.title} className="mt-2 text-xs print:hidden" />
         {rankSlot?.why && <div className="mt-3 print:hidden">{rankSlot.why}</div>}
       </header>
+      {studySlot}
 
       {report ? (
         <>

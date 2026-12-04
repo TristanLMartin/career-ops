@@ -2,10 +2,11 @@
 // Reads the same tracker the Jobs list reads (data/applications.md + data/status-log.tsv);
 // edits go through /api/status → set-status.mjs, the single write path.
 import { PageFrame } from "@/components/page-frame";
-import { readApplications, readApplicationStatusLog } from "@/lib/career-ops";
+import { careerOpsRoot, readApplications, readApplicationStatusLog } from "@/lib/career-ops";
 import { readHuntEnrichment } from "@/lib/hunt-data";
 import { parseStatusLog, trackerRows } from "@/lib/hunt-tracker.mjs";
 import { TrackerView, type TrackerRow } from "@/components/hunt/tracker-view";
+import { trackerCounts } from "@/lib/hunt-study-materials.mjs"; // hunt: study materials per row
 
 export const dynamic = "force-dynamic";
 
@@ -15,7 +16,10 @@ export default async function TrackerPage({ searchParams }: { searchParams: Prom
   const apps = readApplications();
   let logText = "";
   try { logText = readApplicationStatusLog() ?? ""; } catch { /* unreadable ledger: dates fall back to the tracker */ }
-  const rows = trackerRows(apps, parseStatusLog(logText), readHuntEnrichment().jobs) as TrackerRow[];
+  let materials = new Map<string, number>();
+  try { materials = trackerCounts(careerOpsRoot()); } catch { /* unreadable index: no counts */ }
+  const rows = (trackerRows(apps, parseStatusLog(logText), readHuntEnrichment().jobs) as TrackerRow[])
+    .map((r) => ({ ...r, materials: materials.get(String(Number(r.n))) ?? 0 }));
   return (
     <PageFrame width="wide">
       <h1 className="font-display text-2xl tracking-tight text-landing">Tracker</h1>

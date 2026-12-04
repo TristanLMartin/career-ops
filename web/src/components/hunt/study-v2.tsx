@@ -8,7 +8,7 @@ import { ChevronRight, ExternalLink } from "lucide-react";
 import { linkProblems, linkRefs, nextCheckpoint, trackProgress, isDayDone, anchor } from "@/lib/hunt-study-days.mjs";
 import { cn } from "@/lib/cn";
 
-export type StudyItem = { id: string; index: number; type: string | null; text: string; star: boolean };
+export type StudyItem = { id: string; index: number; type: string | null; text: string; star: boolean; materials?: { id: string; title: string }[] };
 export type StudyDayT = { key: string; n: number; fast: boolean; theme: string; title: string; items: StudyItem[]; section: string; week: string };
 export type DaysDoc = { intro: string[]; sections: { title: string; weeks: { title: string; days: StudyDayT[] }[] }[]; days: StudyDayT[] };
 export type Prompt = { title: string; anchor: string };
@@ -65,6 +65,12 @@ export function DayItems({ day, ticks, onTick, prompts, limit }: { day: StudyDay
           <div className={cn("min-w-0 flex-1 text-sm leading-snug [overflow-wrap:anywhere]", ticks[it.id] && "text-faint line-through decoration-1", it.star && !ticks[it.id] && "font-medium")}>
             <Tag type={it.type} />
             <ItemText text={it.text} prompts={prompts} />
+            {it.materials && it.materials.length > 0 && ( /* hunt: study materials this task covers */
+              <span className="mt-1 flex flex-wrap items-center gap-1 text-[11px] text-faint">
+                Covers:
+                {it.materials.map((m) => <Link key={m.id} href={`/study-materials/${m.id}`} className="rounded bg-surface-hover px-1.5 py-px text-muted no-underline hover:text-foreground">{m.title}</Link>)}
+              </span>
+            )}
           </div>
         </li>
       ))}
